@@ -41,11 +41,11 @@ class AnimePencilArtConverter {
     /**
      * Основная функция: аниме-пастеризация + карандашная обводка
      */
-    public function createAnimePencilArt($colorLevels = 8, $outlineIntensity = 2, $outlineColor = 'black', $saturation = 1.3,$skin = 80,$shadow = 90) {
+    public function createAnimePencilArt($colorLevels = 8, $outlineIntensity = 2, $outlineColor = 'black', $saturation = 1.3,$skin = 80,$shadow = 90,$min_s=1,$min_l=255) {
         set_time_limit(60);
         
         // 1. Создаем аниме-пастеризацию
-        $animeColors = $this->createAnimePosterization($colorLevels, $saturation,$skin,$shadow);
+        $animeColors = $this->createAnimePosterization($colorLevels, $saturation,$skin,$shadow,$min_s,$min_l);
         
         // 2. Создаем карандашную обводку
         $pencilOutline = $this->createPencilOutline($outlineIntensity);
@@ -63,7 +63,7 @@ class AnimePencilArtConverter {
     /**
      * Аниме-пастеризация с яркими цветами
      */
-    private function createAnimePosterization($levels = 8, $saturation = 1.3,$skin,$shadow) {
+    private function createAnimePosterization($levels = 8, $saturation = 1.3,$skin,$shadow,$min_s,$min_l) {
         $posterized = imagecreatetruecolor($this->width, $this->height);
         $step = 255 / ($levels - 1);
         
@@ -73,12 +73,14 @@ class AnimePencilArtConverter {
                 $r = ($rgb >> 16) & 0xFF;
                 $g = ($rgb >> 8) & 0xFF;
                 $b = $rgb  & 0xFF;
-                
+               
                 // Переводим в HSV для управления насыщенностью
                 list($h, $s, $v) = $this->rgbToHsv($r, $g, $b);
-                
+                if($h>200){
+                    $h = min(255,$h+20);
+                }
                 // Увеличиваем насыщенность для аниме-стиля
-                $s = min(0.6, $s * $saturation);
+                $s = min($min_s, $s * $saturation);
                 
                 // Обратно в RGB
                 list($r, $g, $b) = $this->hsvToRgb($h, $s, $v);
@@ -88,8 +90,8 @@ class AnimePencilArtConverter {
                 $g = round($g / $step) * $step;
                 $b = round($b / $step) * $step;
                 if($r>230){
-                    $g = min(225,$g+$skin);
-                    $b = min(225,$b+$skin);
+                    $g = min($min_l,$g+$skin);
+                    $b = min($min_l,$b+$skin);
                 }
                 if($r==$g){
                     $r = max(1,$r-$shadow);
@@ -395,40 +397,61 @@ try {
         die("Создайте файл input.jpg в той же папке");
     }
     
-    echo "Создаем аниме-арт с карандашной обводкой...\n";
+    echo "Создаем аниме-арт\n";
     
     $converter = new AnimePencilArtConverter($inputFile);
     
     // Разные варианты настроек
+    if($_POST){
+    $color_lvl = $_POST['color_lvl'];
+    $out_line = $_POST['out_line'];
+    $out_line_color = $_POST['out_line_color'];
+    $saturation = $_POST['saturation'];
+    $skin = $_POST['skin'];
+    $shadow = $_POST['shadow'];
+    $min_s = $_POST['min_s'];
+    $min_l = $_POST['min_l'];
 
-    $art1 = $converter->createAnimePencilArt(3, 2, 'black', 0.2);
-    $converter->saveImage($art1, 'output/1.jpg', 95);
+    $art1 = $converter->createAnimePencilArt(
+        $color_lvl, 
+        $out_line,
+        $out_line_color,
+        $saturation,
+        $skin,
+        $shadow,
+        $min_s,
+        $min_l);
+    $converter->saveImage($art1, 'out.jpg', 95);
     imagedestroy($art1);
-    
-    $art2 = $converter->createAnimePencilArt(4, 2, 'black', 0.2);
-    $converter->saveImage($art2, 'output/2.jpg', 95);
-    imagedestroy($art2);
-    
-    $art3 = $converter->createAnimePencilArt(4, 2, 'black', 0.4);
-    $converter->saveImage($art3, 'output/3.jpg', 95);
-    imagedestroy($art3);
-
-    $art4 = $converter->createAnimePencilArt(4, 2, 'black', 0.4,60,80);
-    $converter->saveImage($art4, 'output/4.jpg', 95);
-    imagedestroy($art4);
-
-    $art5 = $converter->createAnimePencilArt(2, 2, 'black', 0.4,60,80);
-    $converter->saveImage($art5, 'output/5.jpg', 95);
-    imagedestroy($art5);
-
-    $art6 = $converter->createAnimePencilArt(2, 2, 'brown', 0.4,60,80);
-    $converter->saveImage($art6, 'output/6.jpg', 95);
-    imagedestroy($art6);
-    
-    echo "Готово! Проверьте папку output/\n";
+        echo "
+        <img src='out.jpg'>
+        ";
+}
     
 } catch (Exception $e) {
     echo "Ошибка: " . $e->getMessage() . "\n";
 }
 
 ?>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <form method="post">
+    <input name='color_lvl' type="range" min="2" max="50">
+    <input name='out_line' type="range" min="0.1" max="10.0">
+    <input name='out_line_color' type="text" >
+    <input name='saturation' type="range" min="0.1" max="3">
+    <input name='skin' type="range" min="1" max="100">
+    <input name='shadow'type="range" min="1" max="100">
+    <input name='min_s'type="range" min="0.1" max="1.0">
+    <input name='min_l'type="range" min="230" max="255">
+    <button type="submit">send</button>
+    </form>
+    
+</body>
+</html>
